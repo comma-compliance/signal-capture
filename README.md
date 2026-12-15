@@ -90,6 +90,15 @@ WEBHOOK_URL=http://your-app/signal_webhooks/
 
 # Batch Processing
 BATCH_SIZE=50
+
+# REST control API
+# The API can send messages as the enrolled account and unlink the device.
+# It listens on 127.0.0.1 by default. To listen anywhere else (for example
+# 0.0.0.0 inside Docker so a published port works), API_TOKEN is required and
+# every request except GET /v1/health must send
+# "Authorization: Bearer <API_TOKEN>". The process refuses to start otherwise.
+LISTEN_ADDR=127.0.0.1
+API_TOKEN=
 ```
 
 ## Documentation & Usage

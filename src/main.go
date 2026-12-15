@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"flag"
 	"io/ioutil"
+	"net"
 	"net/http"
 	"os"
 	"plugin"
 	"strconv"
 
 	"github.com/bbernhard/signal-cli-rest-api/api"
+	"github.com/bbernhard/signal-cli-rest-api/auth"
 	"github.com/bbernhard/signal-cli-rest-api/client"
 	"github.com/bbernhard/signal-cli-rest-api/config"
 	docs "github.com/bbernhard/signal-cli-rest-api/docs"
@@ -93,6 +95,16 @@ func main() {
 	}))
 
 	router.Use(gin.Recovery())
+
+	// The control API can send as the enrolled account and unlink the device.
+	// Listen on loopback unless LISTEN_ADDR says otherwise, and require
+	// API_TOKEN whenever the API is reachable from other hosts.
+	listenAddr := utils.GetEnv("LISTEN_ADDR", auth.DefaultListenAddr)
+	apiToken := os.Getenv("API_TOKEN")
+	if err := auth.CheckExposure(listenAddr, apiToken); err != nil {
+		log.Fatal(err.Error())
+	}
+	router.Use(auth.RequireToken(apiToken))
 
 	port := utils.GetEnv("PORT", "8080")
 	if _, err := strconv.Atoi(port); err != nil {
@@ -392,9 +404,13 @@ func main() {
 					client := &http.Client{}
 
 					log.Debug("AUTO_RECEIVE_SCHEDULE: Calling receive for number ", account.Number)
-					req, err := http.NewRequest("GET", "http://127.0.0.1:"+port+"/v1/receive/"+account.Number, nil)
+					req, err := http.NewRequest("GET", "http://"+net.JoinHostPort(auth.LocalCallHost(listenAddr), port)+"/v1/receive/"+account.Number, nil)
 					if err != nil {
 						log.Error("AUTO_RECEIVE_SCHEDULE: Couldn't call receive for number ", account.Number, ": ", err.Error())
+						continue
+					}
+					if apiToken != "" {
+						req.Header.Set("Authorization", "Bearer "+apiToken)
 					}
 
 					q := req.URL.Query()
@@ -437,5 +453,5 @@ func main() {
 		c.Start()
 	}
 	go api.StartBroadcasting(cfg.JobId)
-	router.Run()
+	router.Run(net.JoinHostPort(listenAddr, port))
 }
