@@ -132,6 +132,7 @@ RUN cd /tmp/ \
 	&& rm -f /tmp/signal-cli-${SIGNAL_CLI_VERSION}.zip
 
 COPY src/api /tmp/signal-cli-rest-api-src/api
+COPY src/auth /tmp/signal-cli-rest-api-src/auth
 COPY src/client /tmp/signal-cli-rest-api-src/client
 COPY src/config /tmp/signal-cli-rest-api-src/config
 COPY src/datastructs /tmp/signal-cli-rest-api-src/datastructs
@@ -212,5 +213,8 @@ ENV SIGNAL_CLI_GID=1000
 
 ENTRYPOINT ["/entrypoint.sh"]
 
+# Call the API where LISTEN_ADDR binds it; wildcard binds answer on 127.0.0.1.
 HEALTHCHECK --interval=20s --timeout=10s --retries=3 \
-    CMD curl -f http://localhost:${PORT}/v1/health || exit 1
+    CMD host="${LISTEN_ADDR:-127.0.0.1}"; host="${host#\[}"; host="${host%\]}"; \
+        case "$host" in ""|0.0.0.0|::) host=127.0.0.1 ;; *:*) host="[$host]" ;; esac; \
+        curl -f "http://$host:${PORT}/v1/health" || exit 1

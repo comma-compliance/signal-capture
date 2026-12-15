@@ -6,7 +6,9 @@ services:
     environment:
       - MODE=normal #supported modes: json-rpc, native, normal
       #- AUTO_RECEIVE_SCHEDULE=0 22 * * * #enable this parameter on demand (see description below)
+      - LISTEN_ADDR=0.0.0.0 #needed so the published port below reaches the API inside the container
+      - "API_TOKEN=${API_TOKEN:?set API_TOKEN, every request except /v1/health must send it as a bearer token}"
     ports:
-      - "8080:8080" #map docker port 8080 to host port 8080.
+      - "127.0.0.1:8080:8080" #publish on the host's loopback only, never on its public interfaces
     volumes:
       - "./signal-cli-config:/home/.local/share/signal-cli" #map "signal-cli-config" folder on host system into docker container. the folder contains the password and cryptographic keys when a new number is registered
