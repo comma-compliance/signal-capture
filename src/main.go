@@ -99,7 +99,7 @@ func main() {
 	// The control API can send as the enrolled account and unlink the device.
 	// Listen on loopback unless LISTEN_ADDR says otherwise, and require
 	// API_TOKEN whenever the API is reachable from other hosts.
-	listenAddr := utils.GetEnv("LISTEN_ADDR", auth.DefaultListenAddr)
+	listenAddr := auth.Host(utils.GetEnv("LISTEN_ADDR", auth.DefaultListenAddr))
 	apiToken := os.Getenv("API_TOKEN")
 	if err := auth.CheckExposure(listenAddr, apiToken); err != nil {
 		log.Fatal(err.Error())
@@ -423,6 +423,7 @@ func main() {
 					resp, err := client.Do(req)
 					if err != nil {
 						log.Error("AUTO_RECEIVE_SCHEDULE: Couldn't call receive for number ", account.Number, ": ", err.Error())
+						continue
 					}
 
 					if resp.StatusCode != 200 {

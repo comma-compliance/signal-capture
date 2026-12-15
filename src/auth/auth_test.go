@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -92,13 +93,31 @@ func TestCheckExposure(t *testing.T) {
 	}
 }
 
+func TestHostWorksWithJoinHostPort(t *testing.T) {
+	cases := map[string]string{
+		"[::1]":     "[::1]:8080",
+		"::1":       "[::1]:8080",
+		"127.0.0.1": "127.0.0.1:8080",
+		"0.0.0.0":   "0.0.0.0:8080",
+	}
+	for in, want := range cases {
+		if got := net.JoinHostPort(Host(in), "8080"); got != want {
+			t.Errorf("JoinHostPort(Host(%q)) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestLocalCallHost(t *testing.T) {
 	cases := map[string]string{
 		"":          "127.0.0.1",
 		"0.0.0.0":   "127.0.0.1",
 		"::":        "127.0.0.1",
+		"[::]":      "127.0.0.1",
 		"127.0.0.1": "127.0.0.1",
-		"localhost": "127.0.0.1",
+		"127.0.0.2": "127.0.0.2",
+		"::1":       "::1",
+		"[::1]":     "::1",
+		"localhost": "localhost",
 		"10.0.0.5":  "10.0.0.5",
 	}
 	for in, want := range cases {

@@ -132,6 +132,7 @@ RUN cd /tmp/ \
 	&& rm -f /tmp/signal-cli-${SIGNAL_CLI_VERSION}.zip
 
 COPY src/api /tmp/signal-cli-rest-api-src/api
+COPY src/auth /tmp/signal-cli-rest-api-src/auth
 COPY src/client /tmp/signal-cli-rest-api-src/client
 COPY src/config /tmp/signal-cli-rest-api-src/config
 COPY src/datastructs /tmp/signal-cli-rest-api-src/datastructs

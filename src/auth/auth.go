@@ -24,10 +24,15 @@ const DefaultListenAddr = "127.0.0.1"
 // HealthPath stays open so container health checks need no secret.
 const HealthPath = "/v1/health"
 
+// Host strips IPv6 brackets so the value can go to net.JoinHostPort.
+func Host(addr string) string {
+	return strings.Trim(addr, "[]")
+}
+
 // IsLoopback reports whether addr only accepts connections from this host.
 // An empty address means "all interfaces" and is not loopback.
 func IsLoopback(addr string) bool {
-	host := strings.Trim(addr, "[]")
+	host := Host(addr)
 	if host == "localhost" {
 		return true
 	}
@@ -44,10 +49,11 @@ func CheckExposure(listenAddr, token string) error {
 	return nil
 }
 
-// LocalCallHost is the host the process uses to call its own API.
+// LocalCallHost is the host the process uses to call its own API: the listen
+// address itself, or 127.0.0.1 when listening on every interface.
 func LocalCallHost(listenAddr string) string {
-	host := strings.Trim(listenAddr, "[]")
-	if host == "" || host == "0.0.0.0" || host == "::" || IsLoopback(host) {
+	host := Host(listenAddr)
+	if host == "" || host == "0.0.0.0" || host == "::" {
 		return DefaultListenAddr
 	}
 	return host
