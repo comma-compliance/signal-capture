@@ -33,3 +33,18 @@ func TestValidateAcceptsConfiguredURLs(t *testing.T) {
 		t.Fatalf("expected no error, got %v", err)
 	}
 }
+
+func TestValidateNamesEachMissingURL(t *testing.T) {
+	cases := map[string][2]string{
+		"WEBSOCKET_URL": {"", "https://app.example.test/webhooks/incoming/signal_webhooks"},
+		"WEBHOOK_URL":   {"wss://app.example.test/cable", ""},
+	}
+	for missing, urls := range cases {
+		t.Setenv("WEBSOCKET_URL", urls[0])
+		t.Setenv("WEBHOOK_URL", urls[1])
+		err := LoadConfig().Validate()
+		if err == nil || !strings.Contains(err.Error(), missing) {
+			t.Errorf("expected an error naming %s, got %v", missing, err)
+		}
+	}
+}

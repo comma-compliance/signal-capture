@@ -74,7 +74,7 @@ $ docker compose up --build
 
 ## Configurations
 
-Please set up docker environment variables.
+Please set up docker environment variables. `WEBSOCKET_URL` and `WEBHOOK_URL` are required: the client refuses to start without them, and `docker compose up` stops with an error until both are set.
 
 ```env
 JOB_ID=unique-session-identifier
