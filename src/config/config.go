@@ -1,9 +1,11 @@
 package config
 
 import (
+	"fmt"
 	"os"
-	"time"
+	"strings"
 	"sync"
+	"time"
 )
 
 var (
@@ -32,14 +34,31 @@ type Config struct {
 // LoadConfig initializes configuration with env variables or default values
 func LoadConfig() *Config {
 	return &Config{
-		WebSocketURL: getEnv("WEBSOCKET_URL", "ws://100.91.74.113:3000/cable?token=this_should_never_be_in_prod"),
-		WebhookURL:   getEnv("WEBHOOK_URL", "http://100.91.74.113:3000/webhooks/incoming/signal_webhooks"),
+		WebSocketURL: getEnv("WEBSOCKET_URL", ""),
+		WebhookURL:   getEnv("WEBHOOK_URL", ""),
 		BatchSize:    getEnv("BATCH_SIZE", "50"),
 		JobId:        getJobID(),
 		PrivateKey:   getEnv("SIGNAL_PRIVATE_KEY", ""),
 		PublicKey:    getEnv("SIGNAL_PUBLIC_KEY", ""),
 		AppPubKey:    getEnv("APP_PUBLIC_KEY", ""),
 	}
+}
+
+// Validate reports the settings the client cannot run without. There are
+// no fallback addresses: a missing URL stops the client at startup instead
+// of sending captured messages somewhere unintended.
+func (c *Config) Validate() error {
+	var missing []string
+	if c.WebSocketURL == "" {
+		missing = append(missing, "WEBSOCKET_URL")
+	}
+	if c.WebhookURL == "" {
+		missing = append(missing, "WEBHOOK_URL")
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("missing required environment variables: %s", strings.Join(missing, ", "))
+	}
+	return nil
 }
 
 // getEnv returns the value of the environment variable or a default if not set
