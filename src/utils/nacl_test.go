@@ -3,6 +3,7 @@ package utils
 import (
 	"crypto/rand"
 	"encoding/base64"
+	"strings"
 	"testing"
 
 	"golang.org/x/crypto/nacl/box"
@@ -110,5 +111,55 @@ func TestDecryptMessage_WrongKeyFails(t *testing.T) {
 func TestEncryptMessage_InvalidKeyEncoding(t *testing.T) {
 	if _, err := EncryptMessage(map[string]interface{}{"a": 1}, "not!base64", "also!bad", "still!bad"); err == nil {
 		t.Error("expected an error for invalid base64 key material, got nil")
+	}
+}
+
+// TestEncryptMessage_RefusesWrongLengthKeys confirms an empty, short or long
+// key is refused instead of being padded with zeros. An empty key used to
+// become an all-zero key, so anyone could open the payload.
+func TestEncryptMessage_RefusesWrongLengthKeys(t *testing.T) {
+	pubB64, privB64 := genKeyB64(t)
+	appB64, _ := genKeyB64(t)
+	bad := map[string]string{
+		"empty": "",
+		"short": base64.StdEncoding.EncodeToString(make([]byte, 16)),
+		"long":  base64.StdEncoding.EncodeToString(make([]byte, 33)),
+	}
+	for label, key := range bad {
+		calls := map[string][3]string{
+			"signal private key": {key, pubB64, appB64},
+			"signal public key":  {privB64, key, appB64},
+			"app public key":     {privB64, pubB64, key},
+		}
+		for name, args := range calls {
+			_, err := EncryptMessage(map[string]interface{}{"a": 1}, args[0], args[1], args[2])
+			if err == nil || !strings.Contains(err.Error(), name) {
+				t.Errorf("%s %s: expected an error naming %q, got %v", label, name, name, err)
+			}
+		}
+	}
+}
+
+// TestDecryptMessage_RefusesWrongLengthKeysAndNonce confirms decryption
+// refuses an empty key or a short nonce instead of zero-padding them.
+func TestDecryptMessage_RefusesWrongLengthKeysAndNonce(t *testing.T) {
+	signalPubB64, signalPrivB64 := genKeyB64(t)
+	appPubB64, _ := genKeyB64(t)
+	payload, err := EncryptMessage(map[string]interface{}{"body": "secret"}, signalPrivB64, signalPubB64, appPubB64)
+	if err != nil {
+		t.Fatalf("EncryptMessage: %v", err)
+	}
+
+	if _, err := DecryptMessage(*payload, "", appPubB64); err == nil || !strings.Contains(err.Error(), "signal private key") {
+		t.Errorf("empty private key: expected a key length error, got %v", err)
+	}
+	if _, err := DecryptMessage(*payload, signalPrivB64, ""); err == nil || !strings.Contains(err.Error(), "app public key") {
+		t.Errorf("empty app public key: expected a key length error, got %v", err)
+	}
+
+	short := *payload
+	short.Nonce = base64.StdEncoding.EncodeToString(make([]byte, 8))
+	if _, err := DecryptMessage(short, signalPrivB64, appPubB64); err == nil || !strings.Contains(err.Error(), "nonce") {
+		t.Errorf("short nonce: expected a nonce length error, got %v", err)
 	}
 }
