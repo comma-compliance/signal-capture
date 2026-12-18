@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	"golang.org/x/crypto/nacl/box"
 )
@@ -22,32 +23,25 @@ func EncryptMessage(message interface{}, signalPrivateKeyB64, signalPublicKeyB64
 		return nil, err
 	}
 
-	signalPrivKeyBytes, err := base64.StdEncoding.DecodeString(signalPrivateKeyB64)
+	signalPrivKey, err := decodeKey("signal private key", signalPrivateKeyB64)
 	if err != nil {
 		return nil, err
 	}
-	signalPubKeyBytes, err := base64.StdEncoding.DecodeString(signalPublicKeyB64)
+	signalPubKey, err := decodeKey("signal public key", signalPublicKeyB64)
 	if err != nil {
 		return nil, err
 	}
-	appPubKeyBytes, err := base64.StdEncoding.DecodeString(appPublicKeyB64)
+	appPubKey, err := decodeKey("app public key", appPublicKeyB64)
 	if err != nil {
 		return nil, err
 	}
-
-	var signalPrivKey [32]byte
-	var signalPubKey [32]byte
-	var appPubKey [32]byte
-	copy(signalPrivKey[:], signalPrivKeyBytes)
-	copy(signalPubKey[:], signalPubKeyBytes)
-	copy(appPubKey[:], appPubKeyBytes)
 
 	var nonce [24]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return nil, err
 	}
 
-	ciphertext := box.Seal(nil, msgBytes, &nonce, &appPubKey, &signalPrivKey)
+	ciphertext := box.Seal(nil, msgBytes, &nonce, appPubKey, signalPrivKey)
 
 	return &EncryptedPayload{
 		Ciphertext:      base64.StdEncoding.EncodeToString(ciphertext),
@@ -68,28 +62,23 @@ func DecryptMessage(payload EncryptedPayload, signalPrivateKeyB64, appPublicKeyB
 	if err != nil {
 		return nil, err
 	}
-
-	appPubKeyBytes, err := base64.StdEncoding.DecodeString(appPublicKeyB64)
-	if err != nil {
-		return nil, err
+	if len(nonceBytes) != 24 {
+		return nil, fmt.Errorf("nonce must be 24 bytes, got %d", len(nonceBytes))
 	}
-
-	signalPrivKeyBytes, err := base64.StdEncoding.DecodeString(signalPrivateKeyB64)
-	if err != nil {
-		return nil, err
-	}
-
-	// Prepare key arrays
 	var nonce [24]byte
-	var appPubKey [32]byte
-	var signalPrivKey [32]byte
-
 	copy(nonce[:], nonceBytes)
-	copy(appPubKey[:], appPubKeyBytes)
-	copy(signalPrivKey[:], signalPrivKeyBytes)
+
+	appPubKey, err := decodeKey("app public key", appPublicKeyB64)
+	if err != nil {
+		return nil, err
+	}
+	signalPrivKey, err := decodeKey("signal private key", signalPrivateKeyB64)
+	if err != nil {
+		return nil, err
+	}
 
 	// Decrypt using NaCl box
-	decrypted, ok := box.Open(nil, cipherBytes, &nonce, &appPubKey, &signalPrivKey)
+	decrypted, ok := box.Open(nil, cipherBytes, &nonce, appPubKey, signalPrivKey)
 	if !ok {
 		return nil, errors.New("failed to decrypt message")
 	}
@@ -102,4 +91,20 @@ func DecryptMessage(payload EncryptedPayload, signalPrivateKeyB64, appPublicKeyB
 	}
 
 	return result, nil
+}
+
+// decodeKey decodes a base64 NaCl key and refuses any length other than 32
+// bytes. Copying a short or empty key into a fixed array leaves zero bytes,
+// and a payload sealed with an all-zero key can be opened by anyone.
+func decodeKey(name, b64 string) (*[32]byte, error) {
+	raw, err := base64.StdEncoding.DecodeString(b64)
+	if err != nil {
+		return nil, fmt.Errorf("%s is not valid base64: %w", name, err)
+	}
+	if len(raw) != 32 {
+		return nil, fmt.Errorf("%s must be 32 bytes, got %d", name, len(raw))
+	}
+	var key [32]byte
+	copy(key[:], raw)
+	return &key, nil
 }

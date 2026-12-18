@@ -10,6 +10,10 @@ services:
       - "API_TOKEN=${API_TOKEN:?set API_TOKEN, every request except /v1/health must send it as a bearer token}"
       - "WEBSOCKET_URL=${WEBSOCKET_URL:?set WEBSOCKET_URL, the client will not start without it}"
       - "WEBHOOK_URL=${WEBHOOK_URL:?set WEBHOOK_URL, the client will not start without it}"
+      - "SIGNAL_PRIVATE_KEY=${SIGNAL_PRIVATE_KEY:?set SIGNAL_PRIVATE_KEY, the client will not start without it}"
+      - "SIGNAL_PUBLIC_KEY=${SIGNAL_PUBLIC_KEY:?set SIGNAL_PUBLIC_KEY, the client will not start without it}"
+      - "APP_PUBLIC_KEY=${APP_PUBLIC_KEY:?set APP_PUBLIC_KEY, the client will not start without it}"
+      - "ALLOW_INSECURE_TRANSPORT=${ALLOW_INSECURE_TRANSPORT:-}" #set to true only for local development with ws:// and http:// URLs
     ports:
       - "127.0.0.1:8080:8080" #publish on the host's loopback only, never on its public interfaces
     volumes:

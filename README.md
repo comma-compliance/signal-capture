@@ -74,19 +74,27 @@ $ docker compose up --build
 
 ## Configurations
 
-Please set up docker environment variables. `WEBSOCKET_URL` and `WEBHOOK_URL` are required: the client refuses to start without them, and `docker compose up` stops with an error until both are set.
+Please set up docker environment variables. `WEBSOCKET_URL`, `WEBHOOK_URL`, `SIGNAL_PRIVATE_KEY`, `SIGNAL_PUBLIC_KEY` and `APP_PUBLIC_KEY` are required: the client refuses to start without them, and `docker compose up` stops with an error until they are set.
+
+The client also refuses to start when:
+
+- `WEBSOCKET_URL` does not use `wss://` or `WEBHOOK_URL` does not use `https://`. For local development only, set `ALLOW_INSECURE_TRANSPORT=true` to allow `ws://` and `http://`.
+- A key is not standard base64 or does not decode to exactly 32 bytes.
 
 ```env
 JOB_ID=unique-session-identifier
-WEBSOCKET_URL=ws://your-app:3000/cable?token=your-token
+WEBSOCKET_URL=wss://your-app/cable?token=your-token
 
-# Cryptographic Keys
-SIGNAL_PRIVATE_KEY=your-app-private-key
+# Cryptographic keys: standard base64, 32 bytes each
+SIGNAL_PRIVATE_KEY=your-signal-private-key
 SIGNAL_PUBLIC_KEY=your-signal-public-key
-RAILS_PUBLIC_KEY=your-app-public-key
+APP_PUBLIC_KEY=your-app-public-key
 
 # Webhook Delivery
-WEBHOOK_URL=http://your-app/signal_webhooks/
+WEBHOOK_URL=https://your-app/webhooks/incoming/signal_webhooks
+
+# Local development only: allow ws:// and http:// URLs
+# ALLOW_INSECURE_TRANSPORT=true
 
 # Batch Processing
 BATCH_SIZE=50
