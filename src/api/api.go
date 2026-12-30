@@ -504,37 +504,40 @@ func (a *Api) handleMessage(conn *websocket.Conn, identifierJSON []byte, authCom
 		return
 	}
 
-	// Check if ciphertext/nonce/app_public_key are present → decrypt
-	ciphertextStr, ok1 := msgData["ciphertext"].(string)
-	nonceStr, ok2 := msgData["nonce"].(string)
-	appPubKeyStr, ok3 := msgData["app_public_key"].(string)
-
-	if ok1 && ok2 && ok3 {
-		log.Println("Message Received ***")
-
-		encryptedPayload := utils.EncryptedPayload{
-			Ciphertext:      ciphertextStr,
-			Nonce:           nonceStr,
-			SignalPublicKey: appPubKeyStr,
-		}
-
-		decryptedMessage, err := utils.DecryptMessage(encryptedPayload, app_config.PrivateKey, app_config.AppPubKey)
-		if err != nil {
-			log.Printf("Decryption failed: %v", err)
-			return
-		}
-
-		msgData = decryptedMessage
-	}
-
-	// Process only if "type" exists
-	_, ok = msgData["type"].(string)
-	if !ok {
+	msgData = appCommand(msgData, app_config.PrivateKey, app_config.AppPubKey)
+	if msgData == nil {
 		return
 	}
 
 	// Delegate based on type
 	a.processMessageByType(msgData, conn, identifierJSON, authCompleted, roomId, account)
+}
+
+// plaintextCommands are the only commands Rails still sends without encryption.
+var plaintextCommands = map[string]bool{"disconnect": true, "verification_message_received": true}
+
+// appCommand returns the command to run, or nil when it did not come from the app:
+// encrypted messages must decrypt with the configured app key, and plaintext is
+// accepted only for plaintextCommands.
+func appCommand(msgData map[string]interface{}, privateKey, appPubKey string) map[string]interface{} {
+	ciphertext, ok1 := msgData["ciphertext"].(string)
+	nonce, ok2 := msgData["nonce"].(string)
+	if ok1 && ok2 {
+		log.Println("Message Received ***")
+		decrypted, err := utils.DecryptMessage(utils.EncryptedPayload{Ciphertext: ciphertext, Nonce: nonce}, privateKey, appPubKey)
+		if err != nil {
+			log.Printf("Decryption failed: %v", err)
+			return nil
+		}
+		if _, ok := decrypted["type"].(string); !ok {
+			return nil
+		}
+		return decrypted
+	}
+	if msgType, _ := msgData["type"].(string); plaintextCommands[msgType] {
+		return msgData
+	}
+	return nil
 }
 
 // processMessageByType handles logic for different message types.
@@ -558,19 +561,23 @@ func (a *Api) processMessageByType(
 		a.sendDisconnectMessage(conn, identifierJSON)
 		a.DisconnectSignal(account)
 	case "outbound_message":
+		// A malformed command is skipped; it must not stop capture.
 		info, ok := msgData["info"].(map[string]interface{})
 		if !ok {
-			log.Fatal("info is missing or not a valid object")
+			log.Printf("outbound_message skipped: info is missing or not an object")
+			return
 		}
 
 		phoneNumber, ok := info["phone_number"].(string)
 		if !ok {
-			log.Fatal("phone_number is missing or not a string")
+			log.Printf("outbound_message skipped: phone_number is missing or not a string")
+			return
 		}
 
 		message, ok := info["message"].(string)
 		if !ok {
-			log.Fatal("message is missing or not a string")
+			log.Printf("outbound_message skipped: message is missing or not a string")
+			return
 		}
 
 		// Now call SendMessage with the correct types
