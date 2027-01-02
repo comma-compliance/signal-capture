@@ -101,7 +101,7 @@ func main() {
 
 	// The control API can send as the enrolled account and unlink the device.
 	// Listen on loopback unless LISTEN_ADDR says otherwise, and require
-	// API_TOKEN whenever the API is reachable from other hosts.
+	// API_TOKEN on every interface.
 	listenAddr := auth.Host(utils.GetEnv("LISTEN_ADDR", auth.DefaultListenAddr))
 	apiToken := os.Getenv("API_TOKEN")
 	if err := auth.CheckExposure(listenAddr, apiToken); err != nil {
@@ -429,26 +429,7 @@ func main() {
 						continue
 					}
 
-					if resp.StatusCode != 200 {
-						jsonResp, err := ioutil.ReadAll(resp.Body)
-						resp.Body.Close()
-						if err != nil {
-							log.Error("AUTO_RECEIVE_SCHEDULE: Couldn't read json response: ", err.Error())
-							continue
-						}
-
-						type ReceiveResponse struct {
-							Error string `json:"error"`
-						}
-						var receiveResponse ReceiveResponse
-						err = json.Unmarshal(jsonResp, &receiveResponse)
-						if err != nil {
-							log.Error("AUTO_RECEIVE_SCHEDULE: Couldn't parse json response: ", err.Error())
-							continue
-						}
-
-						log.Error("AUTO_RECEIVE_SCHEDULE: Couldn't call receive for number ", account.Number, ": ", receiveResponse)
-					}
+					logScheduledReceiveResponse(account.Number, resp)
 				}
 			} else {
 				log.Info("AUTO_RECEIVE_SCHEDULE: accounts.json doesn't exist")
@@ -458,4 +439,11 @@ func main() {
 	}
 	go api.StartBroadcasting(cfg.JobId)
 	router.Run(net.JoinHostPort(listenAddr, port))
+}
+
+func logScheduledReceiveResponse(number string, resp *http.Response) {
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		log.WithFields(log.Fields{"number": number, "status": resp.StatusCode}).Error("AUTO_RECEIVE_SCHEDULE: Receive failed")
+	}
 }

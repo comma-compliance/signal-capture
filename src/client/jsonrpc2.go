@@ -130,7 +130,7 @@ func (r *JsonRpc2Client) getRaw(command string, account *string, args interface{
 		}
 	}
 
-	log.Debug("json-rpc command: ", string(fullCommandBytes))
+	log.Debug("Sending json-rpc command")
 
 	_, err = r.conn.Write([]byte(string(fullCommandBytes) + "\n"))
 	if err != nil {
@@ -149,8 +149,7 @@ func (r *JsonRpc2Client) getRaw(command string, account *string, args interface{
 	delete(r.receivedResponsesById, u.String())
 	r.receivedResponsesMutex.Unlock()
 
-	log.Debug("json-rpc command response message: ", string(resp.Result))
-	log.Debug("json-rpc response error: ", string(resp.Err.Message))
+	log.Debug("Received json-rpc command response")
 
 	if resp.Err.Code != 0 {
 		log.Debug("json-rpc command error code: ", resp.Err.Code)
@@ -188,7 +187,7 @@ func (r *JsonRpc2Client) ReceiveData(number string) {
 			}
 			continue
 		}
-		log.Debug("json-rpc received data: ", str)
+		log.Debug("Received json-rpc data")
 
 		var resp1 JsonRpc2ReceivedMessage
 		json.Unmarshal([]byte(str), &resp1)
@@ -215,7 +214,7 @@ func (r *JsonRpc2Client) ReceiveData(number string) {
 				}
 			}
 		} else {
-			log.Error("Received unparsable message: ", str)
+			log.Error("Received unparsable json-rpc message")
 		}
 	}
 }
