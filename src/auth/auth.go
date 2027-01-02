@@ -2,8 +2,8 @@
 //
 // The API can send messages as the enrolled account, read pending messages and
 // unlink the device, so it must never be reachable without a credential. By
-// default it listens on loopback only; binding it anywhere else requires an
-// API_TOKEN that every request (except the health check) must present as a
+// default it listens on loopback only. An API_TOKEN is required on every
+// interface, and every request except the health check must present it as a
 // bearer token.
 package auth
 
@@ -40,11 +40,10 @@ func IsLoopback(addr string) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// CheckExposure refuses to start an API that would be reachable from other
-// hosts without a token.
+// CheckExposure refuses to start an API without a token.
 func CheckExposure(listenAddr, token string) error {
-	if token == "" && !IsLoopback(listenAddr) {
-		return fmt.Errorf("LISTEN_ADDR %q is reachable from other hosts; set API_TOKEN or listen on %s", listenAddr, DefaultListenAddr)
+	if token == "" {
+		return fmt.Errorf("API_TOKEN is required for LISTEN_ADDR %q", listenAddr)
 	}
 	return nil
 }
@@ -60,18 +59,17 @@ func LocalCallHost(listenAddr string) string {
 }
 
 // RequireToken rejects requests that do not carry "Authorization: Bearer
-// <token>". With an empty token it does nothing: CheckExposure has already
-// made sure the API is then only reachable over loopback.
+// <token>". An unset token always rejects non-health requests.
 func RequireToken(token string) gin.HandlerFunc {
 	expected := []byte(token)
 	return func(c *gin.Context) {
-		if token == "" || c.Request.URL.Path == HealthPath {
+		if c.Request.URL.Path == HealthPath {
 			c.Next()
 			return
 		}
 		header := c.GetHeader("Authorization")
 		given, ok := strings.CutPrefix(header, "Bearer ")
-		if !ok || subtle.ConstantTimeCompare([]byte(given), expected) != 1 {
+		if token == "" || !ok || subtle.ConstantTimeCompare([]byte(given), expected) != 1 {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 			return
 		}

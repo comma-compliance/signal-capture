@@ -4,11 +4,100 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/bbernhard/signal-cli-rest-api/utils"
+	log "github.com/sirupsen/logrus"
+	logtest "github.com/sirupsen/logrus/hooks/test"
 )
+
+func captureDebugLogs(t *testing.T) *logtest.Hook {
+	t.Helper()
+	logger := log.StandardLogger()
+	level := logger.GetLevel()
+	hooks := logger.ReplaceHooks(make(log.LevelHooks))
+	hook := logtest.NewGlobal()
+	logger.SetLevel(log.DebugLevel)
+	t.Cleanup(func() {
+		logger.SetLevel(level)
+		logger.ReplaceHooks(hooks)
+	})
+	return hook
+}
+
+func assertNoMessageText(t *testing.T, hook *logtest.Hook, text string) {
+	t.Helper()
+	entries := hook.AllEntries()
+	if len(entries) == 0 {
+		t.Fatal("expected diagnostic logs")
+	}
+	for _, entry := range entries {
+		formatted, err := entry.String()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(formatted, text) {
+			t.Error("diagnostic log contains message text")
+		}
+	}
+}
+
+func TestJsonRpc2CommandLogsOmitMessageText(t *testing.T) {
+	for _, withError := range []bool{false, true} {
+		t.Run(map[bool]string{false: "result", true: "error"}[withError], func(t *testing.T) {
+			hook := captureDebugLogs(t)
+			f := newFakeSignalCli(t)
+			defer f.close()
+			c := newDialedClient(t, f, "+15551230000")
+			text := "private-message-text"
+			done := make(chan error, 1)
+			go func() {
+				_, err := c.getRaw("send", nil, map[string]string{"message": text})
+				done <- err
+			}()
+			req := readRequestLine(t, f.accepted(t))
+			id := req["id"].(string)
+			response := JsonRpc2MessageResponse{Id: id, Result: json.RawMessage(`{"message":"` + text + `"}`)}
+			if withError {
+				response.Err = Error{Code: -1, Message: text}
+			}
+			deliverResponse(t, c, id, response)
+			select {
+			case err := <-done:
+				if (err != nil) != withError {
+					t.Fatalf("unexpected command result: %v", err)
+				}
+			case <-time.After(3 * time.Second):
+				t.Fatal("command did not finish")
+			}
+			assertNoMessageText(t, hook, text)
+		})
+	}
+}
+
+func TestJsonRpc2ReceiveLogsOmitMessageText(t *testing.T) {
+	hook := captureDebugLogs(t)
+	f := newFakeSignalCli(t)
+	defer f.close()
+	c := newDialedClient(t, f, "+15551230000")
+	response := make(chan JsonRpc2MessageResponse, 1)
+	c.receivedResponsesById["done"] = response
+	go c.ReceiveData("+15551230000")
+	srv := f.accepted(t)
+	_, err := srv.Write([]byte("{\"method\":\"receive\",\"params\":{\"message\":\"private-message-text\"}}\n" +
+		"private-message-text\n" + "{\"id\":\"done\",\"result\":{}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-response:
+	case <-time.After(2 * time.Second):
+		t.Fatal("receive did not finish processing")
+	}
+	assertNoMessageText(t, hook, "private-message-text")
+}
 
 // fakeSignalCli is a loopback TCP server that speaks the line-delimited
 // JSON-RPC2 protocol JsonRpc2Client uses to talk to signal-cli. It lets the
