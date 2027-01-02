@@ -62,10 +62,15 @@ func TestHealthNeedsNoToken(t *testing.T) {
 	}
 }
 
-func TestEmptyTokenLeavesLoopbackOnlyAPIOpen(t *testing.T) {
+func TestEmptyTokenRejectsRequests(t *testing.T) {
 	r := newRouter("")
-	if got := do(r, http.MethodPost, "/v1/send", ""); got != http.StatusCreated {
-		t.Fatalf("got %d, want 201", got)
+	for _, header := range []string{"", "Bearer ", "Bearer s3cret"} {
+		if got := do(r, http.MethodPost, "/v1/send", header); got != http.StatusUnauthorized {
+			t.Fatalf("got %d, want 401", got)
+		}
+	}
+	if got := do(r, http.MethodGet, HealthPath, ""); got != http.StatusNoContent {
+		t.Fatalf("got %d, want 204", got)
 	}
 }
 
@@ -74,14 +79,17 @@ func TestCheckExposure(t *testing.T) {
 		addr, token string
 		wantErr     bool
 	}{
-		{"127.0.0.1", "", false},
-		{"localhost", "", false},
-		{"::1", "", false},
-		{"[::1]", "", false},
+		{"127.0.0.1", "", true},
+		{"localhost", "", true},
+		{"::1", "", true},
+		{"[::1]", "", true},
 		{"0.0.0.0", "", true},
 		{"", "", true},
 		{"::", "", true},
 		{"10.0.0.5", "", true},
+		{"127.0.0.1", "s3cret", false},
+		{"localhost", "s3cret", false},
+		{"::1", "s3cret", false},
 		{"0.0.0.0", "s3cret", false},
 		{"10.0.0.5", "s3cret", false},
 	}

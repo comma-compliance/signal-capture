@@ -174,11 +174,7 @@ type TrustModeResponse struct {
 	TrustMode string `json:"trust_mode"`
 }
 
-var connectionUpgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
-}
+var connectionUpgrader = websocket.Upgrader{}
 
 type SearchResponse struct {
 	Number     string `json:"number"`

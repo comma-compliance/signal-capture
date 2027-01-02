@@ -50,15 +50,6 @@ func stripInfoAndWarnMessages(input string) (string, string, string) {
 }
 
 func (s *CliClient) Execute(wait bool, args []string, stdin string) (string, error) {
-	containerId, err := getContainerId()
-
-	log.Debug("If you want to run this command manually, run the following steps on your host system:")
-	if err == nil {
-		log.Debug("*) docker exec -it ", containerId, " /bin/bash")
-	} else {
-		log.Debug("*) docker exec -it <container id> /bin/bash")
-	}
-
 	signalCliBinary := ""
 	if s.signalCliMode == Normal {
 		signalCliBinary = "signal-cli"
@@ -89,14 +80,7 @@ func (s *CliClient) Execute(wait bool, args []string, stdin string) (string, err
 		args = append([]string{"--trust-new-identities", trustModeStr}, args...)
 	}
 
-	fullCmd := ""
-	if stdin != "" {
-		fullCmd += "echo '" + stdin + "' | "
-	}
-	fullCmd += signalCliBinary + " " + strings.Join(args, " ")
-
-	log.Debug("*) su signal-api")
-	log.Debug("*) ", fullCmd)
+	log.Debug("Executing signal-cli command")
 
 	cmdTimeout, err := utils.GetIntEnv("SIGNAL_CLI_CMD_TIMEOUT", 120)
 	if err != nil {
@@ -133,26 +117,20 @@ func (s *CliClient) Execute(wait bool, args []string, stdin string) (string, err
 		case err := <-done:
 			if err != nil {
 				combinedOutput := stdoutBuffer.String() + stderrBuffer.String()
-				log.Debug("signal-cli output (stdout): ", stdoutBuffer.String())
-				log.Debug("signal-cli output (stderr): ", stderrBuffer.String())
+				log.WithField("exit_code", cmd.ProcessState.ExitCode()).Debug("signal-cli command failed")
 				return "", errors.New(combinedOutput)
 			}
 		}
 
 		combinedOutput := stdoutBuffer.String() + stderrBuffer.String()
-		log.Debug("signal-cli output (stdout): ", stdoutBuffer.String())
-		log.Debug("signal-cli output (stderr): ", stderrBuffer.String())
+		log.Debug("signal-cli command completed")
 		strippedOutput, infoMessages, warnMessages := stripInfoAndWarnMessages(combinedOutput)
-		for _, line := range strings.Split(infoMessages, "\n") {
-			if line != "" {
-				log.Info(line)
-			}
+		if infoMessages != "" {
+			log.Info("signal-cli reported informational output")
 		}
 
-		for _, line := range strings.Split(warnMessages, "\n") {
-			if line != "" {
-				log.Warn(line)
-			}
+		if warnMessages != "" {
+			log.Warn("signal-cli reported warning output")
 		}
 
 		return strippedOutput, nil
